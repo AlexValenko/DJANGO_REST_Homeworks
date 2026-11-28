@@ -1,8 +1,11 @@
+from datetime import timedelta
+
 from celery import shared_task
 from django.core.mail import send_mail
+from django.utils import timezone
 
 from materials.models import Course
-from users.models import Subscription
+from users.models import Subscription, User
 
 
 @shared_task
@@ -29,3 +32,15 @@ def send_course_update_emails(course_id):
             recipient_list=[user_email],
         )
     return sent_count
+
+
+@shared_task
+def kick_user_no_active_month():
+    """Деактивирует пользователей, которые не входили более 30 дней."""
+    cutoff = timezone.now() - timedelta(days=30)
+
+    return User.objects.filter(
+        is_active=True,
+        is_superuser=False,
+        last_login__lt=cutoff,
+    ).update(is_active=False)
