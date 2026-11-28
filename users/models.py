@@ -69,6 +69,8 @@ class Payment(models.Model):
     session_id = models.CharField(
         max_length=255, blank=True, null=True, verbose_name="ID сессии", help_text="Укажите ID сессии"
     )
+    stripe_product_id = models.CharField(max_length=255, blank=True, default="")
+    stripe_price_id = models.CharField(max_length=255, blank=True, default="")
     pay_link = models.URLField(
         max_length=2048, blank=True, null=True, verbose_name="Ссылка на оплату", help_text="Укажите ссылку на оплату"
     )

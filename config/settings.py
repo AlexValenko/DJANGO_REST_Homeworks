@@ -9,6 +9,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(override=True)
 SECRET_KEY = os.getenv("SECRET_KEY")
 STRIPE_API_KEY = os.getenv("STRIPE_API_KEY")
+STRIPE_SUCCESS_URL = os.getenv(
+    "STRIPE_SUCCESS_URL",
+    "http://127.0.0.1:8000/swagger/",
+)
 
 DEBUG = True if os.getenv("DEBUG") == "True" else False
 
@@ -103,12 +107,6 @@ CACHES = {
     }
 }
 
-# MAILERS = {
-#     "default": {
-#         "BACKEND": "django.core.mail.backends.console.EmailBackend",
-#     },
-# }
-
 EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 EMAIL_HOST = "smtp.gmail.com"
 EMAIL_PORT = 587
@@ -145,6 +143,7 @@ SWAGGER_SETTINGS = {
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=20),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
+    "UPDATE_LAST_LOGIN": True, # Обновляет дату последнего входа при входе через /users/login/
 }
 
 # Настройки для Celery

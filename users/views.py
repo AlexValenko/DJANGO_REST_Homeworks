@@ -151,6 +151,16 @@ class PaymentCreateAPIView(CreateAPIView):
     serializer_class = PaymentCreateSerializer
     queryset = Payment.objects.all()
 
+    @swagger_auto_schema(
+        operation_description="Создаёт платёж за курс и возвращает ссылку Stripe Checkout.",
+        responses={
+            400: "Поле course обязательно. Курс должен существовать и иметь положительную цену.",
+            401: "Требуется действительный JWT.",
+        },
+    )
+    def post(self, request, *args, **kwargs):
+        return super().post(request, *args, **kwargs)
+
     def perform_create(self, serializer):
         course = serializer.validated_data["course"]
         amount = course.price
@@ -166,6 +176,8 @@ class PaymentCreateAPIView(CreateAPIView):
             pay_method="stripe",
             session_id=session_id,
             pay_link=payment_link,
+            stripe_product_id=price.product,
+            stripe_price_id=price.id,
         )
 
 
@@ -185,6 +197,8 @@ class PaymentRetrieveAPIView(APIView):
                 },
             ),
             404: "Платёж не найден",
+            401: "Требуется действительный JWT.",
+            400: "У платежа нет сессии Stripe.",
         },
     )
     def get(self, request, pk):
