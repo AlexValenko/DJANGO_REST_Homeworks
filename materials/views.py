@@ -7,6 +7,7 @@ from users.permission import IsModer, IsOwner
 
 from .models import Course, Lesson
 from .paginators import LessonPagination
+from .task import send_course_update_emails
 
 
 class CourseViewSet(viewsets.ModelViewSet):
@@ -50,6 +51,11 @@ class CourseViewSet(viewsets.ModelViewSet):
                 IsOwner,
             )
         return super().get_permissions()
+
+    def perform_update(self, serializer):
+        course = serializer.save()
+        course_id = course.pk
+        send_course_update_emails.delay(course_id)
 
 
 class LessonCreateApiView(CreateAPIView):
