@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from rest_framework import viewsets
 from rest_framework.generics import CreateAPIView, DestroyAPIView, ListAPIView, RetrieveAPIView, UpdateAPIView
 from rest_framework.permissions import IsAuthenticated
@@ -7,6 +9,7 @@ from users.permission import IsModer, IsOwner
 
 from .models import Course, Lesson
 from .paginators import LessonPagination
+from .tasks import send_course_update_emails
 
 
 class CourseViewSet(viewsets.ModelViewSet):
@@ -51,6 +54,18 @@ class CourseViewSet(viewsets.ModelViewSet):
             )
         return super().get_permissions()
 
+    def perform_update(self, serializer):
+        """ПЕсли прошло больше 4 часов с момента последнего изменения курса - отправляет письмо.
+        Если нет - просто сохраняет изменения"""
+        course_last_update = serializer.instance.updated_at
+        course = serializer.save()
+        course_current_update = course.updated_at
+
+        time_since_last_update = course_current_update - course_last_update
+
+        if time_since_last_update > timedelta(hours=4):
+            send_course_update_emails.delay(course.pk)
+
 
 class LessonCreateApiView(CreateAPIView):
     """Контроллер для создания уроков. Только для авторизованных и НЕ модераторов"""
@@ -90,7 +105,9 @@ class LessonRetrieveApiView(RetrieveAPIView):
 
 
 class LessonUpdateApiView(UpdateAPIView):
-    """Контроллер для обновления данных уроков. Только для модераторов"""
+    """Контроллер для обновления данных уроков. Только для модераторов
+    Изменение урока изменяет дату последнего обновления курса.
+    Отправляет сообщение с уведомлением об изменении курса"""
 
     queryset = Lesson.objects.all()
     serializer_class = LessonSerializer
@@ -98,6 +115,22 @@ class LessonUpdateApiView(UpdateAPIView):
         IsAuthenticated,
         IsModer | IsOwner,
     ]
+
+    def perform_update(self, serializer):
+        """При изменении урока добавляет изменение курса. Если курс при этом не был изменен в течении последних
+        4 часов, то отправляет сообщение об изменении курса"""
+        lesson = serializer.save()
+        course = lesson.course
+        if course is not None:
+            # Последнее обновление у курса до текущего обновления урока
+            course_last_update = course.updated_at
+            course.save(update_fields=["updated_at"])
+            course_current_update = course.updated_at
+
+            time_since_last_update = course_current_update - course_last_update
+
+            if time_since_last_update > timedelta(hours=4):
+                send_course_update_emails.delay(course.pk)
 
 
 class LessonDestroyApiView(DestroyAPIView):
