@@ -32,3 +32,29 @@ jobs:
 
       - name: Run Flake8
         run: docker compose run --rm --no-deps web flake8 .
+
+  build:
+    needs: checks
+
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/hwork_35_2' || github.ref == 'refs/heads/develop')
+
+    runs-on: ubuntu-latest
+
+    env:
+      DOCKER_HUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
+
+    steps:
+      - name: Get project
+        uses: actions/checkout@v6
+
+      - name: Log in to Docker Hub
+        env:
+          DOCKER_HUB_ACCESS_TOKEN: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
+        run: |
+          printf '%s' "$DOCKER_HUB_ACCESS_TOKEN" | docker login --username "$DOCKER_HUB_USERNAME" --password-stdin
+
+      - name: Build image
+        run: docker build -t "$DOCKER_HUB_USERNAME/django-rest-homeworks:$GITHUB_SHA" .
+
+      - name: Push image
+        run: docker push "$DOCKER_HUB_USERNAME/django-rest-homeworks:$GITHUB_SHA"
