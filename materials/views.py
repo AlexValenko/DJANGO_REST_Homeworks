@@ -89,8 +89,8 @@ class LessonListApiView(ListAPIView):
 
     def get_queryset(self):
         if self.request.user.groups.filter(name="moders").exists():
-            return Lesson.objects.all()
-        return Lesson.objects.filter(owner=self.request.user)
+            return Lesson.objects.all().order_by("pk")
+        return Lesson.objects.filter(owner=self.request.user).order_by("pk")
 
 
 class LessonRetrieveApiView(RetrieveAPIView):

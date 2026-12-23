@@ -1,0 +1,108 @@
+name: Django CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get project
+        uses: actions/checkout@v6
+
+      - name: Create test environment
+        run: |
+          cat > .env <<'EOF'
+          SECRET_KEY=temporary-key-for-ci-tests
+          DEBUG=True
+          DB_NAME=django_rest_homeworks
+          DB_USER=django_user
+          DB_PASSWORD=ci-test-password
+          STRIPE_SUCCESS_URL=http://127.0.0.1:8000/swagger/
+          EOF
+
+      - name: Build test image
+        run: docker compose build web
+
+      - name: Run tests
+        run: docker compose run --rm web python manage.py test
+
+      - name: Run Flake8
+        run: docker compose run --rm --no-deps web flake8 .
+
+  build:
+    needs: checks
+
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/hwork_35_2' || github.ref == 'refs/heads/develop')
+
+    runs-on: ubuntu-latest
+
+    env:
+      DOCKER_HUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
+
+    steps:
+      - name: Get project
+        uses: actions/checkout@v6
+
+      - name: Log in to Docker Hub
+        env:
+          DOCKER_HUB_ACCESS_TOKEN: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
+        run: |
+          printf '%s' "$DOCKER_HUB_ACCESS_TOKEN" | docker login --username "$DOCKER_HUB_USERNAME" --password-stdin
+
+      - name: Build image
+        run: docker build -t "$DOCKER_HUB_USERNAME/django-rest-homeworks:$GITHUB_SHA" .
+
+      - name: Push image
+        run: docker push "$DOCKER_HUB_USERNAME/django-rest-homeworks:$GITHUB_SHA"
+
+  deploy:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Deploy to server
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SERVER_IP: ${{ secrets.SERVER_IP }}
+          SSH_HOST_PUBLIC_KEY: ${{ secrets.SSH_HOST_PUBLIC_KEY }}
+          DOCKER_HUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
+        run: |
+          umask 077
+          mkdir -p "$HOME/.ssh"
+          printf '%s\n' "$SSH_KEY" > "$HOME/.ssh/deploy_key"
+          printf '%s %s\n' "$SERVER_IP" "$SSH_HOST_PUBLIC_KEY" > "$HOME/.ssh/known_hosts"
+
+          SSH_OPTIONS=(-i "$HOME/.ssh/deploy_key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes)
+
+          scp "${SSH_OPTIONS[@]}" docker-compose.prod.yml nginx.prod.conf "${SSH_USER}@${SERVER_IP}:django-rest-homeworks/"
+
+          IMAGE="${DOCKER_HUB_USERNAME}/django-rest-homeworks:${GITHUB_SHA}"
+
+          ssh "${SSH_OPTIONS[@]}" "${SSH_USER}@${SERVER_IP}" bash -s -- "$IMAGE" <<'REMOTE'
+          set -eu
+          cd "$HOME/django-rest-homeworks"
+
+          export DJANGO_IMAGE="$1"
+          grep -q '^DJANGO_IMAGE=' .env
+
+          compose() {
+            docker compose -p django-rest -f docker-compose.prod.yml "$@"
+          }
+
+          compose config --quiet
+          compose pull
+
+          sed -i "s|^DJANGO_IMAGE=.*|DJANGO_IMAGE=$DJANGO_IMAGE|" .env
+
+          compose up -d --wait --wait-timeout 180
+          compose up -d --no-deps --force-recreate nginx
+          compose ps
+          REMOTE
