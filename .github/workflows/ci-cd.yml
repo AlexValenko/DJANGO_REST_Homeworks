@@ -1,0 +1,34 @@
+name: Django CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get project
+        uses: actions/checkout@v6
+
+      - name: Create test environment
+        run: |
+          cat > .env <<'EOF'
+          SECRET_KEY=temporary-key-for-ci-tests
+          DEBUG=True
+          DB_NAME=django_rest_homeworks
+          DB_USER=django_user
+          DB_PASSWORD=ci-test-password
+          STRIPE_SUCCESS_URL=http://127.0.0.1:8000/swagger/
+          EOF
+
+      - name: Build test image
+        run: docker compose build web
+
+      - name: Run tests
+        run: docker compose run --rm web python manage.py test
+
+      - name: Run Flake8
+        run: docker compose run --rm --no-deps web flake8 .

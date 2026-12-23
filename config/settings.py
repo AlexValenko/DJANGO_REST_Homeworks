@@ -98,6 +98,7 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 
 CACHES = {
@@ -143,7 +144,7 @@ SWAGGER_SETTINGS = {
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=20),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
-    "UPDATE_LAST_LOGIN": True, # Обновляет дату последнего входа при входе через /users/login/
+    "UPDATE_LAST_LOGIN": True,  # Обновляет дату последнего входа при входе через /users/login/
 }
 
 # Настройки для Celery
